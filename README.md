@@ -90,9 +90,11 @@ To connect read-only to a paired device while keeping the isolated test library,
 Start-Process .\artifacts\Nothing.Desktop\Nothing.Desktop.exe -ArgumentList '--smoke-test --hardware-ui'
 ```
 
-## Release packaging
+## Automatic releases
 
-The release workflow builds the Windows executable and exercises the configured semantic-release analyzer and notes plugins. To make a local versioned zip:
+Pushes to `main` run semantic-release. Conventional commits such as `fix: ...` create patch releases, `feat: ...` create minor releases, and a `BREAKING CHANGE:` footer creates a major release. The generated release notes summarize those commits. Each GitHub release includes the standalone Windows x64 executable and a zip containing the executable, README, MIT license, and bundled-font license.
+
+To make a local versioned zip:
 
 ```powershell
 pwsh -NoProfile -File .\scripts\prepare-release.ps1 -Version 0.3.0

@@ -25,6 +25,10 @@
       {
         "assets": [
           {
+            "path": "artifacts/Nothing.Desktop/Nothing.Desktop.exe",
+            "label": "Nothing Desktop for Windows x64 (EXE)"
+          },
+          {
             "path": "artifacts/Nothing.Desktop-*-win-x64.zip",
             "label": "Nothing Desktop for Windows x64"
           }

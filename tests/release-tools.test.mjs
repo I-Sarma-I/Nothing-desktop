@@ -53,3 +53,11 @@ BREAKING CHANGE: Saved device files must be recreated.`,
   assert.match(notes, /BREAKING CHANGES/);
   assert.match(notes, /Saved device files must be recreated/);
 });
+test('configured GitHub release uploads the standalone executable and versioned zip', () => {
+  const github = config.plugins.find(plugin => Array.isArray(plugin) && plugin[0] === '@semantic-release/github');
+  assert.ok(github, 'GitHub release plugin is configured');
+  assert.deepEqual(github[1].assets.map(asset => asset.path), [
+    'artifacts/Nothing.Desktop/Nothing.Desktop.exe',
+    'artifacts/Nothing.Desktop-*-win-x64.zip',
+  ]);
+});
