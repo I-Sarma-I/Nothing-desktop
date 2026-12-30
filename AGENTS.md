@@ -1,26 +1,45 @@
 # Nothing Desktop
-Native Windows WPF application; .NET 8, no third-party runtime packages.
-Build: powershell -NoProfile -File build.ps1 -Test. Local SDK lives under .tools/dotnet (ignored).
-Run: run.cmd. Published executable: artifacts/Nothing.Desktop/Nothing.Desktop.exe. Requires Microsoft.WindowsDesktop.App 8 x64.
-Protocol reference: https://github.com/Senooy/nothing-x-mac/blob/main/Protocol.md (MIT). Independent implementation; no upstream source files copied.
-Headphone (1) uses Bluetooth Classic RFCOMM NT LINK UUID AEAC4A03-DFF5-498F-843A-34487CF133EB. Resolve through SDP; never hard-code channel 15 or use generic serial COM service.
-Frame = 55 60 01 + command LE16 + payload length LE16 + operation byte + payload + Modbus CRC16 LE16. Reply command clears bit 15; match operation AND command. Alternate event control bytes exist.
-Native SOCKADDR_BTH must use Pack=1 (30 bytes). BLUETOOTH_DEVICE_INFO is 560 bytes; do not pack it.
-Tests: 15 real production codec/ABI checks, --hardware optional read-only real-device test, --verify-anc-write explicitly re-applies existing ANC mode and verifies read-back.
-WPF smoke test: executable --smoke-test; add --hardware-ui to connect read-only and test actual telemetry plus local EQ draft/reset. Screenshots/results go to .agent_tmp.
-Hardware tested 2026-11-08: battery, firmware, ANC, EQ preset/custom eight-band layout, spatial, latency, multipoint, codec; same-mode ANC write/ACK/read-back passed. Custom EQ and optional settings writes not hardware-tested.
-Preserve device custom EQ frequencies, filter types, Q, and preamp; actual firmware may differ from default 8-band frequencies. EQ writes locked when spatial state is on or unknown.
-Do not implement loud find-device, firmware updates, or codec writes without explicit scope. Codec preference is not actual negotiated Windows audio codec.
-Machine NuGet configuration contains a stale VS fallback folder; build.ps1 overrides fallback per command only. Never change machine package configs.
 
-Version 0.2 redesign: all listening settings and EQ live on Overview; Device holds firmware/control-link/diagnostics. Minimal Nothing X-inspired dark theme defaults; theme button persists preference to %LOCALAPPDATA%/NothingDesktop/theme.txt.
-Battery bug root cause: firmware 1.0.1.81 NT LINK C007 returned 010664 (100%) while Windows HFP AG DEVPKEY_Bluetooth_Battery returned 90%. WindowsBattery reads cfgmgr32 native property {104EA319-6EE2-4701-BD47-8DDBF425BBE5}, pid 2, matching selected device MAC. Prefer valid Windows reading; explicit protocol fallback; preserve both sources in diagnostics. Poll every 10 s plus E001 notifications; full settings every 30 s.
-Custom titlebar uses WindowStyle=None, UseAeroCaptionButtons=false and IsHitTestVisibleInChrome=true. Drag handler must ignore interactive ancestors. Regression smoke tests verify WM_NCHITTEST=HTCLIENT and actual minimize/maximize/restore/close actions.
-ANC level row is COLLAPSED unless actual mode is 1 through 4; not just disabled.
-EQ graph is a modeled 48kHz cascaded RBJ biquad response with log frequency, actual filter type/Q/frequency/gain/preamp. It is NOT an audio spectrum or measured acoustic response. Red custom slot/draft differs from dashed active Balanced curve; never imply inactive saved curve is currently applied. Math reference: https://www.w3.org/TR/audio-eq-cookbook/
-Official product render source: https://cdn.shopify.com/s/files/1/0579/8091/1768/files/headphone-1-black-3_4-view-thumbnail.webp?v=1788842815 (Nothing official product page). Downloaded and converted locally to Assets/Headphone.png; no runtime network requests. Product branding/art belongs to Nothing; app is unofficial.
-Current checks: 28 core/protocol/ABI/battery/EQ/storage tests, 55 offline WPF assertions, and 70 live-hardware WPF assertions including add/remove/persistence/Escape, actual embedded font loading, contrast checks, and both themes at 980px/1280px. Smoke tests mutate isolated local display/device-list state only, not headphone listening settings; connected-removal verification closes the control link and confirms Windows pairing remains.
-Device sidebar: saved devices and selected address persist atomically to %LOCALAPPDATA%/NothingDesktop/devices.json. First-run imports existing paired Headphone (1) devices once; removed devices never reappear on scan. Add-device overlay lists supported Windows-paired devices not already saved; app removal does not unpair Windows. Switching clears telemetry/disconnects and protects dirty EQ; removal confirms draft discard. Polling pauses while modals are open. Smoke tests use per-process .agent_tmp storage, never the user's saved library.
-Typography now embeds SIL OFL Space Grotesk Regular/Medium under Assets/Fonts; no runtime network or dot-matrix branding. Explicit list templates prevent Windows disabled-list white fills in dark mode. Light primary/secondary/disabled text checked at >=4.5:1, control outlines >=3:1; disabled controls use semantic colors, never whole-control opacity.
-Right panel visibility follows HasSelectedDevice; no saved devices renders only EmptyDevicePanel (No devices available / Add a device to get started) with the normal add picker action. Removing selected device chooses the following list entry, or preceding entry if removed at the end; removing a nonselected entry preserves selection. Regression smoke covers both empty-state themes, hidden overview/details/connect actions, add-from-empty restoration, and three-device selection fixtures in isolated test storage.
-Release tooling: semantic-release 25.0.9 uses release-notes-generator 14.1.1 with conventional-changelog-writer 8.4.0. Pin conventional-changelog-conventionalcommits to 9.3.1 (upstream-tested); preset 10.x requires writer 9+ and fails generateNotes with Missing helper. Do not force a transitive writer major override. npm run test:release exercises the actual configured analyzer/notes plugins offline (7 tests); workflow runs it after npm ci before publishing. Keep package.json and package-lock.json together.
+Native Windows x64 desktop companion for Nothing Headphone (1), implemented in Rust with eframe. Keep the release executable self-contained and avoid adding runtime network access.
+
+## Build and run
+
+- Rust toolchain is pinned in `rust-toolchain.toml`.
+- Build with `powershell -NoProfile -File build.ps1`.
+- `build.ps1` routes Cargo registry traffic through `socks5h://127.0.0.1:10808` on this machine. GitHub Actions uses its normal network because that local proxy is unavailable there.
+- The executable is `artifacts/Nothing.Desktop/Nothing.Desktop.exe`; `run.cmd` launches it.
+- Keep `Cargo.toml` and `Cargo.lock` together. Release tooling remains in `package.json`, `package-lock.json`, and `tests/release-tools.test.mjs`.
+
+## Bluetooth protocol
+
+- Headphone (1) uses Bluetooth Classic RFCOMM NT LINK UUID `AEAC4A03-DFF5-498F-843A-34487CF133EB`. Resolve the RFCOMM channel through SDP; do not hard-code channel 15 or use the generic serial COM service.
+- Frame: `55 60 01` + command LE16 + payload length LE16 + operation byte + payload + Modbus CRC16 LE16. Replies clear command bit 15; match both operation and command. Alternate event control bytes exist.
+- Native `SOCKADDR_BTH` uses `Pack=1` (30 bytes). `BLUETOOTH_DEVICE_INFO` is 560 bytes with native alignment; do not pack it.
+- Windows battery property is `{104EA319-6EE2-4701-BD47-8DDBF425BBE5}`, pid 2, matching selected device MAC. Prefer a valid Windows value, retain protocol value as fallback, and expose both values in diagnostics.
+- Poll battery every 10 seconds, full settings every 30 seconds, and consume E001 notifications.
+
+## Device behavior and safety
+
+- Preserve saved devices and selected address atomically under `%LOCALAPPDATA%/NothingDesktop/devices.json`. First-run pairing import occurs once; app removal must not unpair Windows devices and removed entries must not reappear during scanning.
+- Keep all listening settings and EQ on Overview. Device contains firmware, control-link, and diagnostics details.
+- ANC level appears only for actual modes 1 through 4. Same-mode ANC writes require acknowledgement and read-back verification.
+- Preserve custom EQ frequencies, filter types, Q values, and preamp. Lock EQ writes when spatial state is true or unknown.
+- The EQ graph is a modeled 48 kHz cascaded RBJ biquad response with log frequency, using actual filter type, Q, frequency, gain, and preamp. It is not an audio spectrum or measured acoustic response. Keep an unsaved red custom draft distinct from a dashed active Balanced curve.
+- Spatial state and codec preference are read-only; codec preference is not the codec negotiated by Windows. Do not implement loud find-device, firmware updates, or codec writes without explicit scope.
+- Custom EQ and optional-setting writes remain experimental until validated on real hardware.
+
+## UI and assets
+
+- Match `docs/screenshots/connected-dark.png` and `connected-light.png` for the established layout and visual design.
+- Persist the theme choice to `%LOCALAPPDATA%/NothingDesktop/theme.txt`. Keep the embedded Space Grotesk fonts and local headphone image; never fetch assets at runtime.
+- Keep the custom title bar hit testing, window actions, device selection/removal rules, dirty EQ protection, modal polling pause, and empty-library state working.
+- Smoke UI uses per-process `.agent_tmp` storage only. It must not alter a user's library or headphone listening settings.
+
+## Hardware checks
+
+- `--hardware` is read-only.
+- `--verify-anc-write` deliberately reapplies the current ANC mode and verifies read-back; use it only when that device write is intended.
+- `--smoke-test` uses an isolated fake device, disables listening-setting writes, and keeps EQ draft/reset local.
+- `--hardware-ui` can be combined with `--smoke-test` for read-only telemetry with isolated test storage.
+
+The protocol reference is the MIT-licensed [Nothing X for macOS Protocol.md](https://github.com/Senooy/nothing-x-mac/blob/main/Protocol.md). This is an independent implementation; do not copy upstream source files.

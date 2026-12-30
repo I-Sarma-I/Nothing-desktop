@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   build:
-    name: Build and test
+    name: Build Windows app
     runs-on: windows-latest
 
     steps:
@@ -23,14 +23,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up .NET
-        uses: actions/setup-dotnet@v6
+      - name: Set up Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
-          dotnet-version: "8.0.x"
+          target: x86_64-pc-windows-msvc
 
-      - name: Build and run tests
+      - name: Build release executable
         shell: pwsh
-        run: ./build.ps1 -Test
+        run: ./build.ps1
 
   release:
     name: Publish release
@@ -54,10 +54,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Set up .NET
-        uses: actions/setup-dotnet@v6
+      - name: Set up Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
-          dotnet-version: "8.0.x"
+          target: x86_64-pc-windows-msvc
 
       - name: Set up Node.js
         uses: actions/setup-node@v7

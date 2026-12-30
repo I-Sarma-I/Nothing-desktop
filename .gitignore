@@ -1,34 +1,30 @@
-# .NET build and publish outputs
-**/bin/
-**/obj/
+# Rust and release build outputs
+/target/
 /artifacts/
-/publish/
 /node_modules/
-# Local SDKs and agent/test scratch space
-/.tools/
 /.agent_tmp/
 
-# Test results, coverage and diagnostic dumps
-**/TestResults/
-**/coverage/
-coverage.xml
-coverage.cobertura.xml
-coverage.opencover.xml
-*.coverage
-*.coveragexml
-*.trx
+# Local diagnostics
 *.dmp
 *.log
 /nothing-diagnostics-*.txt
 
-# Visual Studio, Rider and per-user IDE settings
+# IDE settings
 .vs/
 .idea/
 *.user
 *.suo
 *.userosscache
 *.sln.docstates
-*.sln.iml
+
+# Test output and coverage
+coverage/
+coverage.xml
+coverage.cobertura.xml
+coverage.opencover.xml
+*.coverage
+*.coveragexml
+*.trx
 
 # Local credentials and environment overrides
 .env

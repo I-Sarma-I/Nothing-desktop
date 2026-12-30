@@ -1,25 +1,39 @@
-param([switch]$Test, [switch]$HardwareTest, [switch]$VerifyAncWrite)
+param(
+    [switch]$HardwareTest,
+    [switch]$VerifyAncWrite,
+    [switch]$DirectCargo,
+    [switch]$AllowLockfileUpdate
+)
+
 $ErrorActionPreference = 'Stop'
-$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
-$env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE = '1'
 Push-Location $PSScriptRoot
 try {
-    $dotnet = Join-Path $PSScriptRoot '.tools/dotnet/dotnet.exe'
-    if (!(Test-Path $dotnet)) { $dotnet = (Get-Command dotnet -ErrorAction Stop).Source }
-    $fallback = Join-Path $PSScriptRoot '.tools/nuget-fallback'
-    New-Item -ItemType Directory -Force $fallback | Out-Null
-    & $dotnet restore src/Nothing.Desktop --force "-p:RestoreFallbackFolders=$fallback"
-    if ($LASTEXITCODE -ne 0) { throw 'Restore failed.' }
-    & $dotnet publish src/Nothing.Desktop -c Release --no-restore --self-contained false -o artifacts/Nothing.Desktop
-    if ($LASTEXITCODE -ne 0) { throw 'Publish failed.' }
-    if ($Test -or $HardwareTest -or $VerifyAncWrite) {
-        & $dotnet restore tests/Nothing.Tests --force "-p:RestoreFallbackFolders=$fallback"
-        if ($LASTEXITCODE -ne 0) { throw 'Test restore failed.' }
-        $arguments = @('run','--project','tests/Nothing.Tests','-c','Release','--no-restore','--')
-        if ($HardwareTest -or $VerifyAncWrite) { $arguments += '--hardware' }
-        if ($VerifyAncWrite) { $arguments += '--verify-anc-write' }
-        & $dotnet @arguments
-        if ($LASTEXITCODE -ne 0) { throw 'Tests failed.' }
+    if (!$DirectCargo -and $env:GITHUB_ACTIONS -ne 'true') {
+        $proxy = 'socks5h://127.0.0.1:10808'
+        $env:CARGO_HTTP_PROXY = $proxy
+        $env:HTTPS_PROXY = $proxy
+        $env:HTTP_PROXY = $proxy
     }
+    $buildArgs = @('build', '--release')
+    if (!$AllowLockfileUpdate) { $buildArgs += '--locked' }
+    & cargo @buildArgs
+    if ($LASTEXITCODE -ne 0) { throw 'Rust release build failed.' }
+
+    $output = Join-Path $PSScriptRoot 'artifacts/Nothing.Desktop'
+    New-Item -ItemType Directory -Force $output | Out-Null
+    Copy-Item -LiteralPath 'target/release/nothing-desktop.exe' -Destination (Join-Path $output 'Nothing.Desktop.exe') -Force
+    Copy-Item -LiteralPath 'assets/OFL.txt' -Destination (Join-Path $output 'OFL.txt') -Force
+
+    if ($VerifyAncWrite) {
+        & (Join-Path $output 'Nothing.Desktop.exe') --verify-anc-write
+        if ($LASTEXITCODE -ne 0) { throw 'Read-back-verified ANC write failed.' }
+    } elseif ($HardwareTest) {
+        & (Join-Path $output 'Nothing.Desktop.exe') --hardware
+        if ($LASTEXITCODE -ne 0) { throw 'Read-only hardware check failed.' }
+    }
+
     Write-Host 'Ready: artifacts/Nothing.Desktop/Nothing.Desktop.exe'
-} finally { Pop-Location }
+}
+finally {
+    Pop-Location
+}
